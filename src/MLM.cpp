@@ -255,13 +255,14 @@ SEXP MLM(Eigen::MatrixXf Y,         // n x k responses (traits in columns)
         vbr(i,i) = (TildeHat(i,i) + Sb_list[r](i,i)) / (denom_i + df0);
       }
       // Off-diagonal (no prior)
-      for (int i = 0; i < k; ++i)
+      for (int i = 0; i < k; ++i) {
         for (int j = i + 1; j < k; ++j) {
           float denom_ij = std::max(TrZSZ_list[r](i) + TrZSZ_list[r](j), 1e-8f);
           float cov_ij   = (TildeHat(i,j) + TildeHat(j,i)) / denom_ij;
           vbr(i,j) = cov_ij;
           vbr(j,i) = cov_ij;
         }
+      }
         
         // Enforce non-negative covariances if requested
         if (NonNegativeCorr) {

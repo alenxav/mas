@@ -1,6 +1,17 @@
 // [[Rcpp::plugins(openmp)]]
 // [[Rcpp::depends(RcppEigen)]]
 #include <RcppEigen.h>
+
+// Eigen >= 3.4.90 (incl. Eigen 5) takes SVD computation options as a template
+// parameter; passing them to the constructor/bdcSvd() at runtime is deprecated.
+// Older Eigen (e.g. 3.4.0) only supports the runtime form.
+#if EIGEN_VERSION_AT_LEAST(3,4,90)
+#define THIN_BDCSVD(Type, name, expr) Eigen::BDCSVD<Type, Eigen::ComputeThinU | Eigen::ComputeThinV> name(expr)
+#define THIN_JACOBISVD(Type, name, expr) Eigen::JacobiSVD<Type, Eigen::ComputeThinU | Eigen::ComputeThinV> name(expr)
+#else
+#define THIN_BDCSVD(Type, name, expr) Eigen::BDCSVD<Type> name(expr, Eigen::ComputeThinU | Eigen::ComputeThinV)
+#define THIN_JACOBISVD(Type, name, expr) Eigen::JacobiSVD<Type> name(expr, Eigen::ComputeThinU | Eigen::ComputeThinV)
+#endif
 #include <iostream>
 #include <random>
 
@@ -52,7 +63,7 @@ SEXP GWAS(Eigen::MatrixXf Y,
   
   // Single value decomposition
   if(verb){ Rcpp::Rcout << "SVD of marker score matrix\n"; }
-  Eigen::BDCSVD<Eigen::MatrixXf> svd(GEN, Eigen::ComputeThinU | Eigen::ComputeThinV );
+  THIN_BDCSVD(Eigen::MatrixXf, svd, GEN);
   int npc;
   if(NumPCs>0){npc = NumPCs;}else{npc = svd.matrixU().cols();}
   Eigen::MatrixXf V = svd.matrixV().leftCols(npc);
@@ -127,7 +138,7 @@ SEXP GWAS(Eigen::MatrixXf Y,
       RHS = (X.col(J).transpose()*e).array() + XX.row(J).array()*b0.transpose().array();
       RHS = RHS.array() * iVe.array();
       if(k==1){ b1 = RHS.array()/LHS.array(); }else{
-        b1 = LHS.bdcSvd(Eigen::ComputeThinU|Eigen::ComputeThinV).solve(RHS);}
+        THIN_BDCSVD(Eigen::MatrixXf, svdLHS, LHS); b1 = svdLHS.solve(RHS);}
       b.row(J) = b1;
       // Update residuals
       e = (e-(X.col(J)*(b1-b0).transpose()).cwiseProduct(Z)).matrix();
@@ -261,7 +272,7 @@ SEXP GWAS(Eigen::MatrixXf Y,
       e2 = (e.col(trait).array() + (GEN.col(J)*beta(J,trait)).array())*Z.col(trait).array();
       ZPy = ZM.transpose() * e2;
       
-      gamma = ZPZ.bdcSvd(Eigen::ComputeThinU|Eigen::ComputeThinV).solve(ZPy);
+      { THIN_BDCSVD(Eigen::MatrixXf, svdZPZ, ZPZ); gamma = svdZPZ.solve(ZPy); }
       Gamma.row(J) = gamma.array();
       
       // Variance components and heritability
